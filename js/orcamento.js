@@ -1500,7 +1500,7 @@ const STATUS_VALIDOS = ["Orçamento", "Aprovado", "Em produção", "Pronto", "In
 async function api(metodo, rota, corpo) {
   const [caminho, busca] = rota.split("?");
   const s = lerSalvos();
-  if (caminho === "/eu") return { ok: true, adm: false, usuario: "" };
+  if (caminho === "/eu") return { ok: true, adm: false, usuario: "Kamila" };
   if (caminho === "/proximo-numero") {
     const p = new URLSearchParams(busca);
     return { ok: true, numero: proximoNumeroLocal(p.get("tipo"), p.get("data"), p.get("ignorar")) };
@@ -2343,5 +2343,5 @@ async function iniciar() {
   importarRascunhos().then(sugerirNumero).then(abrirDocDoLink).then(carregarClientes);
 }
 
-// Modo local (JL): abre direto, sem login
-liberar(false, "");
+// Modo local (JL): abre direto, sem login, no nome da dona (Kamila)
+liberar(false, "Kamila");
