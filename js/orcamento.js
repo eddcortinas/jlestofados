@@ -1469,8 +1469,24 @@ function carregarPedido(pedido) {
 window.addEventListener("hashchange", () => { if (lerPedidoDoLink()) location.reload(); });
 
 /* ---------- Login ----------
-   JL: sem login por enquanto (a página abre direto, ver o fim do arquivo). O formulário de
-   login e o "Gerenciar acessos" continuam aqui para quando houver um servidor de acessos. */
+   JL: login e senha conferidos aqui mesmo (sem servidor). A senha não fica no site: só o
+   código dela (PBKDF2-SHA256), como no servidor da EDD. Para trocar a senha, gere um salt e
+   um código novos e troque em LOGIN_LOCAL. Os orçamentos continuam guardados no aparelho. */
+const LOGIN_LOCAL = {
+  usuario: "kamila",
+  nome: "Kamila",
+  salt: "ee01e9a73b2bdfd832025afd20333007",
+  hash: "735c37e1cde274aa5e379b1c56c401415113ea54aaa9071bd0ba4aea261794a1",
+  iteracoes: 200000,
+};
+async function codigoSenhaLocal(senha) {
+  const enc = new TextEncoder();
+  const k = await crypto.subtle.importKey("raw", enc.encode(senha), "PBKDF2", false, ["deriveBits"]);
+  const bits = await crypto.subtle.deriveBits({ name: "PBKDF2", hash: "SHA-256", salt: enc.encode(LOGIN_LOCAL.salt), iterations: LOGIN_LOCAL.iteracoes }, k, 256);
+  return [...new Uint8Array(bits)].map((b) => b.toString(16).padStart(2, "0")).join("");
+}
+// O "acesso" guardado no aparelho vale enquanto a senha não mudar (leva um pedaço do código dela)
+const acessoLocal = () => `local:${LOGIN_LOCAL.usuario}:${LOGIN_LOCAL.hash.slice(0, 16)}`;
 const API_ACESSOS = ""; // JL: sem servidor (modo local, abaixo)
 const CHAVE_ACESSO = "jl-estofados-cortinas-orcamento-acesso";
 const formLogin = document.querySelector("#form-login");
@@ -1500,7 +1516,12 @@ const STATUS_VALIDOS = ["Orçamento", "Aprovado", "Em produção", "Pronto", "In
 async function api(metodo, rota, corpo) {
   const [caminho, busca] = rota.split("?");
   const s = lerSalvos();
-  if (caminho === "/eu") return { ok: true, adm: false, usuario: "Kamila" };
+  if (caminho === "/login") {
+    const ok = corpo.usuario === LOGIN_LOCAL.usuario && (await codigoSenhaLocal(corpo.senha)) === LOGIN_LOCAL.hash;
+    return ok ? { ok: true, acesso: acessoLocal(), usuario: LOGIN_LOCAL.nome, adm: false } : { ok: false, status: 401, erro: "Login ou senha incorretos." };
+  }
+  if (lerAcesso() !== acessoLocal()) return { ok: false, status: 401, erro: "Entre novamente." };
+  if (caminho === "/eu") return { ok: true, adm: false, usuario: LOGIN_LOCAL.nome };
   if (caminho === "/proximo-numero") {
     const p = new URLSearchParams(busca);
     return { ok: true, numero: proximoNumeroLocal(p.get("tipo"), p.get("data"), p.get("ignorar")) };
@@ -2343,5 +2364,12 @@ async function iniciar() {
   importarRascunhos().then(sugerirNumero).then(abrirDocDoLink).then(carregarClientes);
 }
 
-// Modo local (JL): abre direto, sem login, no nome da dona (Kamila)
-liberar(false, "Kamila");
+// Já entrou antes neste aparelho? Confere o acesso guardado
+(async () => {
+  if (!lerAcesso()) return formLogin.usuario.focus();
+  const r = await api("GET", "/eu").catch(() => null);
+  if (r && r.ok) return liberar(r.adm, r.usuario);
+  apagarAcesso();
+  mostrarErroLogin("Entre novamente.");
+  formLogin.usuario.focus();
+})();
